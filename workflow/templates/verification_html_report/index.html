@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verification report{% if metadata.get("pipeline") %} - {{ metadata.get("pipeline") }}{% endif %}</title>
+  <style>{{ css }}</style>
+</head>
+<body>
+<header>
+  <h1>Verification report</h1>
+  <table class="meta">
+    <tr><th>Pipeline</th><td>{{ metadata.get("pipeline") or "-" }}</td></tr>
+    <tr><th>Reference version</th><td>{{ metadata.get("reference_version") or "-" }}</td></tr>
+    <tr><th>Candidate version</th><td>{{ metadata.get("candidate_version") or "-" }}</td></tr>
+    <tr><th>Reference results</th><td><code>{{ metadata.get("reference_directory") or "-" }}</code></td></tr>
+    <tr><th>Candidate results</th><td><code>{{ metadata.get("candidate_directory") or "-" }}</code></td></tr>
+    <tr><th>Verification spec</th><td><code>{{ metadata.get("spec") or "-" }}</code></td></tr>
+    <tr><th>Known variants</th><td><code>{{ metadata.get("known_variants") or "-" }}</code></td></tr>
+    <tr><th>Run settings</th><td>results: <code>{{ metadata.get("results") or "-" }}</code>, resources: <code>{{ metadata.get("resources") or "-" }}</code></td></tr>
+    <tr><th>Samples</th><td>{{ (metadata.get("samples") or [])|join(", ") or "-" }}</td></tr>
+    <tr><th>Generated</th><td>{{ metadata.get("generated") }}</td></tr>
+  </table>
+</header>
+
+<section>
+  <h2>Verdict: <span class="verdict {{ verdict }}">{{ verdict|replace("_", " ") }}</span></h2>
+  <p>The verdict is <em>passed</em> when every compared file is identical or within tolerance and every known
+    variant is found; otherwise each deviation below must be reviewed.</p>
+  <table>
+    <tr><th>Comparisons</th>{% for status, n in totals.comparisons.items() %}<td class="status {{ status }}">{{ status|replace("_", " ") }}: {{ n }}</td>{% endfor %}</tr>
+    <tr><th>Known variants</th>{% for status, n in totals.known_variants.items() %}<td class="status {{ status }}">{{ status|replace("_", " ") }}: {{ n }}</td>{% endfor %}</tr>
+  </table>
+</section>
+
+<section>
+  <h2>Files</h2>
+  <table class="matrix">
+    <thead><tr><th>File</th>{% for s in samples %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for name in names %}
+      <tr><th>{{ name }}</th>
+      {% for s in samples %}
+        {% set found = [] %}
+        {% for f in files if f.name == name and ((f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run") == s %}{% set _ = found.append(f) %}{% endfor %}
+        {% if found %}<td class="status {{ found[0].status }}"><a href="#{{ name|replace(' ', '_') }}-{{ s }}">{{ found[0].status|replace("_", " ") }}</a></td>{% else %}<td class="na">-</td>{% endif %}
+      {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Known variants</h2>
+  {% if known_variants %}
+  <table>
+    <thead><tr><th>Sample</th><th>Variant type</th><th>Description</th><th>File</th><th>Status</th><th>Observed</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for k in known_variants %}
+      <tr><td>{{ k.sample }}_{{ k.type }}</td><td>{{ k.variant_type }}</td><td>{{ k.get("description") }}</td><td>{{ k.get("file") }}</td>
+        <td class="status {{ k.status }}">{{ k.status|replace("_", " ") }}</td>
+        <td>{% for key, value in (k.get("observed") or {}).items() %}<code>{{ key }}: {{ value }}</code><br>{% endfor %}</td>
+        <td>{{ k.get("details") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>No known variants were checked.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Details</h2>
+  {% for f in files %}
+  <article id="{{ f.name|replace(' ', '_') }}-{{ (f.get("sample") ~ '_' ~ f.get("type")) if f.get("sample") else 'run' }}">
+    <h3>{{ f.name }} &middot; {{ (f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run" }}
+      <span class="status {{ f.status }}">{{ f.status|replace("_", " ") }}</span></h3>
+    <p>Comparator: {{ f.get("comparator") }} &middot; reference <code>{{ f.get("reference") }}</code> &middot; candidate <code>{{ f.get("candidate") }}</code></p>
+    {% if f.get("settings") %}<details><summary>Settings and tolerances</summary><pre>{{ f.get("settings")|tojson(indent=2) }}</pre></details>{% endif %}
+    {% if f.get("counts") %}<p class="counts">{% for key, value in f.get("counts").items() %}{{ key|replace("_", " ") }}: {{ value }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>{% endif %}
+    {% for m in f.get("messages") or [] %}<p class="message">{{ m }}</p>{% endfor %}
+    {% if f.get("differences") %}
+    <table class="differences">
+      <thead><tr><th>Key</th><th>Type</th><th>Column</th><th>Reference</th><th>Candidate</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for d in f.get("differences") %}
+        <tr><td>{{ d.get("key") }}</td><td>{{ d.get("type") }}</td><td>{{ d.get("column") or "" }}</td>
+          <td><code>{{ d.get("reference") if d.get("reference") is not none else (d.get("line") if d.get("type") == "only_in_reference" else "") or "" }}</code></td>
+          <td><code>{{ d.get("candidate") if d.get("candidate") is not none else (d.get("line") if d.get("type") == "only_in_candidate" else "") or "" }}</code></td>
+          <td class="status {{ d.get("status") }}">{{ d.get("status")|replace("_", " ") }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if f.get("truncated") %}<p class="message">Showing {{ (f.get("differences") or [])|length }} of {{ f.get("differences_total") }} differences.</p>{% endif %}
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+
+<section class="signoff">
+  <h2>Sign-off</h2>
+  <p>Comments:</p>
+  <div class="comment-box"></div>
+  <table>
+    <thead><tr><th></th><th>Name</th><th>Date</th><th>Signature</th></tr></thead>
+    <tbody>
+    {% for role in metadata.get("signatures") or [] %}
+      <tr><th>{{ role }}</th><td></td><td></td><td></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+</body>
+</html>

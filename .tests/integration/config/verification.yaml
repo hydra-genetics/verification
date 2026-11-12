@@ -1,0 +1,83 @@
+# Integration test spec; the comments give the status each check is expected to get
+results: config/output_verification.yaml
+resources: config/resources_verification.yaml
+
+files:
+  - name: snv vcf # HD832.HES45_T within_tolerance, S2_T identical
+    path: results/{sample}_{type}/{sample}_{type}.hard_filter.vcf
+    types: [T]
+    header: true
+    filter: FORMAT:AF:0 < 0.011 #reuse hydras filter expressions
+    columns:
+      - chrom: = #Exact match
+      - pos: =
+      - FORMAT:
+        - AF: 0.01 #+/- 0.01 in AF is tolerated
+      - INFO:
+        - CALLERS: unordered
+        - XX:
+      - VEP:
+        - SYMBOL: =
+  - name: snv vcf filter without index # error: AF has one value per ALT and needs FORMAT:AF:0
+    path: results/{sample}_{type}/{sample}_{type}.hard_filter.vcf
+    types: [T]
+    filter: "FORMAT:AF < 0.011"
+  - name: dna bam # HD832.HES45_T different, S2_T identical
+    path: bam/{sample}_{type}.bam
+    types: [T]
+    header: true
+  - name: rna bam # identical, records in another order
+    path: bam/{sample}_{type}.star_fusion.bam
+    types: [R]
+    sort: true
+  - name: cnv report # HD832.HES45_T different (extra gene), S2_T within_tolerance
+    path: results/{sample}_{type}/{sample}_{type}.cnv_report.tsv
+    types: [T]
+    key: ["gene(s)", caller]
+    columns: [{chrom: =}, {region: =}, {copy_number: 0.2}]
+  - name: tmb # within_tolerance
+    path: results/{sample}_{type}/{sample}_{type}.TMB.txt
+    type: table
+    types: [T]
+    header: false
+    rows: 2
+    key: [0]
+    columns: [{1: 0.5}]
+  - name: msi # HD832.HES45_T identical, S2_T missing (no reference file)
+    path: results/{sample}_{type}/{sample}_{type}.msi.tsv
+    types: [T]
+  - name: cnv segments # identical, the embedded data only differs in gzip time
+    path: results/{sample}_{type}/{sample}_{type}.cnv.html
+    type: html
+    types: [T]
+    sample_filter: {analyskod: [GMS560]}
+    embedded_json: {pattern: "const compressedData = '(.*?)';"}
+    records: "[*].callers[*].segments"
+    key: [root.chromosome, callers.name, start, end]
+    columns: [{log2: 0.05}]
+  - name: cnv arm table # identical
+    path: results/{sample}_{type}/{sample}_{type}.cnv.html
+    type: html
+    types: [T]
+    sample_filter: {analyskod: [GMS560]}
+    table: extra-table-1
+    key: [chrom, arm]
+  - name: cnv json # within_tolerance
+    path: results/{sample}_{type}/{sample}_{type}.merged.json
+    types: [T]
+    records: "[*].callers[*].segments"
+    key: [root.chromosome, callers.name, start, end]
+    columns: [{log2: 0.05}]
+  - name: hs metrics # identical, command line and date are skipped
+    path: results/{sample}_{type}/{sample}_{type}.HsMetrics.txt
+    type: text
+    types: [T]
+    skip_until: "^## METRICS CLASS"
+  - name: rna fusion report # within_tolerance
+    path: results/{sample}_{type}/{sample}_{type}.fusion_report.tsv
+    types: [R]
+    key: [gene1, gene2, breakpoint1, breakpoint2]
+    columns: [{callers: unordered}, {All_total_supporting_reads: "5%"}]
+  - name: sample mixup # identical, one file per run
+    path: results/sample_mixup_check.tsv
+    key: [Sample]

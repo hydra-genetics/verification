@@ -1,0 +1,9 @@
+## htsjdk.samtools.metrics.StringHeader
+# CollectHsMetrics INPUT=reference_results/HD832.HES45_T.bam
+## htsjdk.samtools.metrics.StringHeader
+# Started on: 20260101
+
+## METRICS CLASS	picard.analysis.directed.HsMetrics
+BAIT_SET	MEAN_TARGET_COVERAGE	PCT_TARGET_BASES_100X
+design	812.4	0.97
+

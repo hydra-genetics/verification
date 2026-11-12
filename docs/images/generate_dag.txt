@@ -1,0 +1,3 @@
+# Generate the rule graph from .tests/integration:
+# snakemake --rulegraph -s ../../workflow/Snakefile --configfiles ../../config/config.yaml config/config.yaml > ../../docs/images/rulegraph.dot
+# dot -Tsvg ../../docs/images/rulegraph.dot > ../../images/rulegraph.svg

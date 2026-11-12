@@ -1,2 +1,14 @@
 ---
 output: "../../config/output_files.yaml"
+resources: "config/resources.yaml"
+samples: "samples.tsv"
+units: "units.tsv"
+
+verification:
+  spec: "config/verification.yaml"
+  reference_directory: "reference_results"
+  candidate_directory: "candidate_results"
+  known_variants: "config/known_variants.yaml"
+  pipeline: "integration test"
+  reference_version: "v1.8.1"
+  candidate_version: "v1.8.2"

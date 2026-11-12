@@ -2,3 +2,163 @@ $schema: "http://json-schema.org/draft-04/schema#"
 description: snakemake rule input and output files description file
 type: object
 properties:
+  check_known_variants:
+    type: object
+    description: input and output parameters for check_known_variants
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          files:
+            type: string
+            description: candidate result files named by the known variants of the sample
+            value: '`<candidate_directory>/<path>` of the files entries named by the known variants'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: JSON list with one result per known variant (found, not_found, failed_expectation, not_checked or error)
+  compare_bam:
+    type: object
+    description: input and output parameters for compare_bam
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          candidate:
+            type: string
+            description: candidate result file, i.e. the files entry path in the candidate directory; the reference file is passed as a param so that no rule can produce or remove it
+            value: '`<candidate_directory>/<path>`'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: JSON with the comparison status, counts and differences of one BAM file
+  compare_run_file:
+    type: object
+    description: input and output parameters for compare_run_file
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          candidate:
+            type: string
+            description: candidate result file, i.e. the files entry path in the candidate directory; the reference file is passed as a param so that no rule can produce or remove it
+            value: '`<candidate_directory>/<path>`'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: JSON with the comparison status, counts and differences of one run-level (no {sample} in the path) file
+  compare_table:
+    type: object
+    description: input and output parameters for compare_table
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          candidate:
+            type: string
+            description: candidate result file, i.e. the files entry path in the candidate directory; the reference file is passed as a param so that no rule can produce or remove it
+            value: '`<candidate_directory>/<path>`'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: JSON with the comparison status, counts and differences of one table (delimited, JSON or HTML) file
+  compare_text:
+    type: object
+    description: input and output parameters for compare_text
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          candidate:
+            type: string
+            description: candidate result file, i.e. the files entry path in the candidate directory; the reference file is passed as a param so that no rule can produce or remove it
+            value: '`<candidate_directory>/<path>`'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: JSON with the comparison status, counts and differences of one text file
+  compare_vcf:
+    type: object
+    description: input and output parameters for compare_vcf
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          candidate:
+            type: string
+            description: candidate result file, i.e. the files entry path in the candidate directory; the reference file is passed as a param so that no rule can produce or remove it
+            value: '`<candidate_directory>/<path>`'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: JSON with the comparison status, counts and differences of one VCF file
+  verification_html_report:
+    type: object
+    description: input and output parameters for verification_html_report
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          json:
+            type: string
+            description: summary JSON from verification_summary
+          template:
+            type: string
+            description: jinja2 template of the report
+          css:
+            type: string
+            description: style sheet inlined in the report
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          html:
+            type: string
+            description: self-contained HTML report with verdict, file status matrix, differences, known variants and sign-off block
+  verification_summary:
+    type: object
+    description: input and output parameters for verification_summary
+    properties:
+      input:
+        type: object
+        description: list of inputs
+        properties:
+          results:
+            type: string
+            description: all comparison and known variant result JSON files
+            value: '`verification/compare_*/*.json`, `verification/check_known_variants/*.json`'
+      output:
+        type: object
+        description: list of outputs
+        properties:
+          json:
+            type: string
+            description: summary with verdict, totals, all comparisons and known variant checks
+          tsv:
+            type: string
+            description: one row per comparison and known variant check

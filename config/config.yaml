@@ -5,3 +5,22 @@ samples: "samples.tsv"
 units: "units.tsv"
 
 default_container: "docker://hydragenetics/common:4.1.1"
+
+verification:
+  # Files to compare, see docs/verification_yaml.md; config/verification.yaml is an example for GMS-Solid
+  spec: "config/verification.yaml"
+  # Results of the previous pipeline version; never modified
+  reference_directory: "/path/to/results/of/the/previous/version"
+  # Results of the new version, empty for the working directory (the pipeline produces them in the same run)
+  candidate_directory: ""
+  # Optional yaml file with known (true positive) variants, see docs/verification_yaml.md
+  known_variants: ""
+  # Labels shown in the report
+  pipeline: ""
+  reference_version: ""
+  candidate_version: ""
+
+verification_html_report:
+  signatures:
+    - "Reviewed by"
+    - "Approved by"

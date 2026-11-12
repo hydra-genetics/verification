@@ -1,0 +1,19 @@
+# Runs the module the way a pipeline uses it: imported with a prefix
+
+
+include: "../../workflow/rules/common.smk"
+
+
+rule all:
+    input:
+        "verification/verification_html_report/verification_report.html",
+
+
+module verification:
+    snakefile:
+        "../../workflow/Snakefile"
+    config:
+        config
+
+
+use rule * from verification as verification_*

@@ -1,0 +1,142 @@
+$schema: "http://json-schema.org/draft-07/schema#"
+description: >
+  verification.yaml, the files that are compared between the reference and the candidate results.
+  Tolerances: '=' or empty = exact, a number = absolute tolerance, 'N%' = relative tolerance,
+  'unordered' = lists in any order, 'ignore' = not compared.
+type: object
+definitions:
+  tolerance:
+    type: [string, number, "null"]
+  columns:
+    description: list of single key dicts, column -> tolerance (VCF also FORMAT/INFO/VEP lists)
+    type: array
+    items:
+      type: [object, string]
+  regex_list:
+    type: array
+    items:
+      type: string
+properties:
+  results:
+    type: string
+    description: output file list used to run the pipeline for verification (shown in the report)
+  resources:
+    type: string
+    description: resources file used to run the pipeline for verification (shown in the report)
+  files:
+    type: array
+    description: result files to compare
+    items:
+      type: object
+      properties:
+        name:
+          type: string
+          description: unique name, shown in the report and used (lower case, '_' for other characters) in file names
+        path:
+          type: string
+          description: 'path relative to the result directories, may contain {sample} and {type}; without {sample} the file is compared once per run'
+        type:
+          type: string
+          enum: [vcf, bam, cram, table, json, html, text]
+          description: file type, default from the extension (.vcf, .vcf.gz, .bam, .cram, .tsv, .csv, .json, .html)
+        types:
+          type: array
+          items:
+            type: string
+            pattern: "^(N|T|R)$"
+          description: unit types the file exists for, default all
+        sample_filter:
+          type: object
+          description: 'only samples whose samples.tsv column has one of the listed values, e.g. {analyskod: ["", GMS560]}'
+          additionalProperties:
+            type: array
+        header:
+          type: [boolean, string]
+          description: 'vcf/bam: compare header lines (default false); tables: the first line is a header (default true)'
+        header_ignore:
+          $ref: "#/definitions/regex_list"
+        filter:
+          type: string
+          description: "vcf: hydra filter expression, matching variants are removed from both files, e.g. 'FORMAT:AF:0 < 0.011'"
+        columns:
+          $ref: "#/definitions/columns"
+        sample:
+          type: [integer, string]
+          description: vcf, sample (index or name) used for FORMAT fields
+        sample_name_regex:
+          type: string
+          description: vcf, regex selecting the sample used for FORMAT fields
+        sort:
+          type: boolean
+          description: bam/text, compare regardless of order
+        tags:
+          type: boolean
+          description: bam, compare optional tags (default true)
+        reference_fasta:
+          type: string
+          description: bam, fasta needed to read CRAM files
+        source:
+          type: string
+          enum: [delimited, json, html]
+          description: table, how to read the file (default from type/extension)
+        sep:
+          type: string
+          description: table, column separator (default tab), or 'whitespace'
+        comment:
+          type: string
+          description: table, lines starting with this text are skipped
+        skip_until:
+          type: string
+          description: regex, lines up to and including the first matching line are skipped
+        stop_at:
+          type: string
+          description: regex, reading stops before the first matching line
+        ignore_lines:
+          $ref: "#/definitions/regex_list"
+        replace:
+          type: array
+          description: '[regex, replacement] pairs applied to every line, e.g. to remove dates'
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: string
+        rows:
+          type: integer
+          description: table, number of data rows to compare
+        key:
+          type: array
+          description: table, columns identifying a row (column numbers from 0 when there is no header)
+          items:
+            type: [string, integer]
+        ignore_columns:
+          type: array
+          items:
+            type: [string, integer]
+        records:
+          type: string
+          description: json/html, path to the records, e.g. '[*].callers[*].segments'
+        compressed:
+          type: string
+          enum: [auto, none, gzip+base64]
+        table:
+          type: [integer, string]
+          description: html, index or id of the table
+        embedded_json:
+          type: object
+          description: html, JSON embedded in the page, e.g. the CNV report data
+          properties:
+            pattern:
+              type: string
+              description: regex with one group around the JSON text
+            compressed:
+              type: string
+              enum: [auto, none, gzip+base64]
+          required:
+            - pattern
+      required:
+        - name
+        - path
+required:
+  - files
