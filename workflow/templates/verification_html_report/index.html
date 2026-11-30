@@ -6,9 +6,59 @@
   <title>Verification report{% if metadata.get("pipeline") %} - {{ metadata.get("pipeline") }}{% endif %}</title>
   <style>{{ css }}</style>
 </head>
-<body>
+<body data-key="verification-comments:{{ metadata.get("pipeline") }}:{{ metadata.get("reference_version") }}:{{ metadata.get("candidate_version") }}:{{ metadata.get("generated") }}">
+{% set clean = ["identical", "found"] %}
 <header>
-  <h1>Verification report</h1>
+  <h1>Verification report{% if metadata.get("pipeline") %} <small>{{ metadata.get("pipeline") }}</small>{% endif %}</h1>
+</header>
+<div class="toolbar no-print">
+  <strong>Reviewer comments</strong> are saved in this browser automatically.
+  <button type="button" id="save-html">Save report with comments (.html)</button>
+  <button type="button" id="export-json">Export comments (.json)</button>
+  <button type="button" id="import-json">Import comments</button><input type="file" id="import-file" accept=".json,application/json" hidden>
+  <button type="button" id="print-report">Print / save as PDF</button>
+</div>
+
+<div class="layout">
+<nav id="sidebar" class="no-print" aria-label="Report sections">
+  <p class="controls"><label><input type="checkbox" id="only-deviations" checked> Show only deviations</label></p>
+  <ul class="nav">
+    <li><a href="#overview" data-nav="overview">Overview</a></li>
+    <li><a href="#files" data-nav="files">Files overview</a></li>
+    <li><a href="#known" data-nav="known">Known variants
+      {% set bad = known_variants|rejectattr("status", "in", clean)|list|length %}{% if bad %}<span class="badge">{{ bad }}</span>{% endif %}</a></li>
+    <li><details class="group" open><summary>Samples</summary>
+      <ul>
+      {% for s in samples %}
+        {% set cnt = namespace(n=0, k=0) %}
+        {% for f in files if ((f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run") == s and f.status not in clean %}{% set cnt.n = cnt.n + 1 %}{% endfor %}
+        {% for k in known_variants if (k.sample ~ "_" ~ k.type) == s and k.status not in clean %}{% set cnt.k = cnt.k + 1 %}{% endfor %}
+        <li><details class="sample"><summary data-sample="{{ s }}">{{ s }}{% if cnt.n + cnt.k %}<span class="badge">{{ cnt.n + cnt.k }}</span>{% endif %}</summary>
+          <ul>
+          {% for f in files if ((f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run") == s %}
+            <li><a href="#details/{{ s|urlencode }}/{{ f.name|urlencode }}" data-nav="details/{{ s|urlencode }}/{{ f.name|urlencode }}"><span class="dot {{ f.status }}"></span>{{ f.name }}</a></li>
+          {% endfor %}
+          {% if known_variants|selectattr("sample", "equalto", s.rsplit("_", 1)[0])|list %}
+            <li><a href="#known/{{ s|urlencode }}" data-nav="known/{{ s|urlencode }}">Known variants</a></li>
+          {% endif %}
+          </ul></details></li>
+      {% endfor %}
+      </ul></details></li>
+    <li><details class="group"><summary>Files</summary>
+      <ul>
+      {% for name in names %}
+        {% set cnt = namespace(n=0) %}
+        {% for f in files if f.name == name and f.status not in clean %}{% set cnt.n = cnt.n + 1 %}{% endfor %}
+        <li><a href="#details//{{ name|urlencode }}" data-nav="details//{{ name|urlencode }}">{{ name }}{% if cnt.n %}<span class="badge">{{ cnt.n }}</span>{% endif %}</a></li>
+      {% endfor %}
+      </ul></details></li>
+    <li><a href="#details" data-nav="details">All details</a></li>
+    <li><a href="#signoff" data-nav="signoff">Sign-off</a></li>
+  </ul>
+</nav>
+<main>
+
+<section data-panel="overview">
   <table class="meta">
     <tr><th>Pipeline</th><td>{{ metadata.get("pipeline") or "-" }}</td></tr>
     <tr><th>Reference version</th><td>{{ metadata.get("reference_version") or "-" }}</td></tr>
@@ -21,9 +71,6 @@
     <tr><th>Samples</th><td>{{ (metadata.get("samples") or [])|join(", ") or "-" }}</td></tr>
     <tr><th>Generated</th><td>{{ metadata.get("generated") }}</td></tr>
   </table>
-</header>
-
-<section>
   <h2>Verdict: <span class="verdict {{ verdict }}">{{ verdict|replace("_", " ") }}</span></h2>
   <p>The verdict is <em>passed</em> when every compared file is identical or within tolerance and every known
     variant is found; otherwise each deviation below must be reviewed.</p>
@@ -33,52 +80,38 @@
   </table>
 </section>
 
-<section>
-  <h2>Files</h2>
-  <table class="matrix">
-    <thead><tr><th>File</th>{% for s in samples %}<th>{{ s }}</th>{% endfor %}</tr></thead>
-    <tbody>
-    {% for name in names %}
-      <tr><th>{{ name }}</th>
-      {% for s in samples %}
-        {% set found = [] %}
-        {% for f in files if f.name == name and ((f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run") == s %}{% set _ = found.append(f) %}{% endfor %}
-        {% if found %}<td class="status {{ found[0].status }}"><a href="#{{ name|replace(' ', '_') }}-{{ s }}">{{ found[0].status|replace("_", " ") }}</a></td>{% else %}<td class="na">-</td>{% endif %}
-      {% endfor %}
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
-
-<section>
-  <h2>Known variants</h2>
-  {% if known_variants %}
-  <table>
-    <thead><tr><th>Sample</th><th>Variant type</th><th>Description</th><th>File</th><th>Status</th><th>Observed</th><th>Details</th></tr></thead>
-    <tbody>
-    {% for k in known_variants %}
-      <tr><td>{{ k.sample }}_{{ k.type }}</td><td>{{ k.variant_type }}</td><td>{{ k.get("description") }}</td><td>{{ k.get("file") }}</td>
+{% macro comment(id, title) %}
+<div class="comment" data-id="{{ id }}">
+  <div class="comment-head"><strong>{{ title }}</strong>
+    <select class="decision" aria-label="Decision"><option value="">Decision: not set</option><option value="accepted">Accepted</option><option value="rejected">Rejected</option></select></div>
+  <textarea rows="2" placeholder="Reviewer's explanation, justification or motivation for accepting or rejecting the differences"></textarea>
+  <div class="comment-print"></div>
+</div>
+{% endmacro %}
+{% macro known_row(k) %}
+      <tr data-sample="{{ k.sample }}_{{ k.type }}"><td>{{ k.sample }}_{{ k.type }}</td><td>{{ k.variant_type }}</td><td>{{ k.get("description") }}</td><td>{{ k.get("file") }}</td>
         <td class="status {{ k.status }}">{{ k.status|replace("_", " ") }}</td>
         <td>{% for key, value in (k.get("observed") or {}).items() %}<code>{{ key }}: {{ value }}</code><br>{% endfor %}</td>
         <td>{{ k.get("details") }}</td></tr>
-    {% endfor %}
-    </tbody>
+{% endmacro %}
+{% macro known_table(rows) %}
+  <table>
+    <thead><tr><th>Sample</th><th>Variant type</th><th>Description</th><th>File</th><th>Status</th><th>Observed</th><th>Details</th></tr></thead>
+    <tbody>{% for k in rows %}{{ known_row(k) }}{% endfor %}</tbody>
   </table>
-  {% else %}<p>No known variants were checked.</p>{% endif %}
-</section>
-
-<section>
-  <h2>Details</h2>
-  {% for f in files %}
-  <article id="{{ f.name|replace(' ', '_') }}-{{ (f.get("sample") ~ '_' ~ f.get("type")) if f.get("sample") else 'run' }}">
-    <h3>{{ f.name }} &middot; {{ (f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run" }}
+{% endmacro %}
+{% macro article(f) %}
+  {% set label = (f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run" %}
+  <article id="{{ f.name|replace(' ', '_') }}-{{ label }}" data-sample="{{ label }}" data-file="{{ f.name }}"{% if f.status in clean %} class="clean"{% endif %}>
+    <h3>{{ f.name }} &middot; {{ label }}
       <span class="status {{ f.status }}">{{ f.status|replace("_", " ") }}</span></h3>
     <p>Comparator: {{ f.get("comparator") }} &middot; reference <code>{{ f.get("reference") }}</code> &middot; candidate <code>{{ f.get("candidate") }}</code></p>
-    {% if f.get("settings") %}<details><summary>Settings and tolerances</summary><pre>{{ f.get("settings")|tojson(indent=2) }}</pre></details>{% endif %}
+    {% if f.get("settings") %}<details class="settings"><summary>Settings and tolerances</summary><pre>{{ f.get("settings")|tojson(indent=2) }}</pre></details>{% endif %}
     {% if f.get("counts") %}<p class="counts">{% for key, value in f.get("counts").items() %}{{ key|replace("_", " ") }}: {{ value }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>{% endif %}
     {% for m in f.get("messages") or [] %}<p class="message">{{ m }}</p>{% endfor %}
     {% if f.get("differences") %}
+    <details{% if f.status != "within_tolerance" %} open{% endif %}>
+    <summary>{{ f.get("differences_total") or (f.get("differences") or [])|length }} differences</summary>
     <table class="differences">
       <thead><tr><th>Key</th><th>Type</th><th>Column</th><th>Reference</th><th>Candidate</th><th>Status</th></tr></thead>
       <tbody>
@@ -91,15 +124,57 @@
       </tbody>
     </table>
     {% if f.get("truncated") %}<p class="message">Showing {{ (f.get("differences") or [])|length }} of {{ f.get("differences_total") }} differences.</p>{% endif %}
+    </details>
     {% endif %}
+    {{ comment("file-" ~ f.name|replace(" ", "_") ~ "-" ~ label, "Reviewer comment: " ~ f.name ~ " " ~ label) }}
   </article>
-  {% endfor %}
+{% endmacro %}
+
+<section data-panel="files">
+  <h2>Files</h2>
+  <table class="matrix">
+    <thead><tr><th>File</th>{% for s in samples %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for name in names %}
+      {% set row = namespace(clean=true) %}
+      {% for f in files if f.name == name and f.status not in clean %}{% set row.clean = false %}{% endfor %}
+      <tr{% if row.clean %} class="clean"{% endif %}><th>{{ name }}</th>
+      {% for s in samples %}
+        {% set found = [] %}
+        {% for f in files if f.name == name and ((f.get("sample") ~ "_" ~ f.get("type")) if f.get("sample") else "run") == s %}{% set _ = found.append(f) %}{% endfor %}
+        {% if found %}<td class="status {{ found[0].status }}"><a href="#details/{{ s|urlencode }}/{{ name|urlencode }}">{{ found[0].status|replace("_", " ") }}</a></td>{% else %}<td class="na">-</td>{% endif %}
+      {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {{ comment("section-files", "Reviewer comment: files overview") }}
 </section>
 
-<section class="signoff">
+<section data-panel="known">
+  <h2>Known variants</h2>
+  {% if known_variants %}
+  <p class="controls"><label>Sample <select id="known-sample"><option value="">All samples</option>
+    {% for s in samples if known_variants|selectattr("sample", "equalto", s.rsplit("_", 1)[0])|list %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label></p>
+  {% set deviating = known_variants|rejectattr("status", "in", clean)|list %}
+  {% set found_variants = known_variants|selectattr("status", "in", clean)|list %}
+  {% if deviating %}{{ known_table(deviating) }}{% else %}<p>All {{ known_variants|length }} known variants were found.</p>{% endif %}
+  {% if found_variants %}
+  <details><summary>{{ found_variants|length }} found known variants</summary>{{ known_table(found_variants) }}</details>
+  {% endif %}
+  {% else %}<p>No known variants were checked.</p>{% endif %}
+  {{ comment("section-known-variants", "Reviewer comment: known variants") }}
+</section>
+
+<section data-panel="details">
+  <h2>Details <small id="details-title"></small></h2>
+  {% for f in files %}{{ article(f) }}{% endfor %}
+  <p id="details-empty" class="message" hidden>No files with deviations here. Untick "Show only deviations" to see all files.</p>
+</section>
+
+<section class="signoff" data-panel="signoff">
   <h2>Sign-off</h2>
-  <p>Comments:</p>
-  <div class="comment-box"></div>
+  {{ comment("overall", "Overall comments") }}
   <table>
     <thead><tr><th></th><th>Name</th><th>Date</th><th>Signature</th></tr></thead>
     <tbody>
@@ -109,5 +184,167 @@
     </tbody>
   </table>
 </section>
+</main>
+</div>
+<script>
+  // Without JavaScript every row stays visible and the comment boxes can not be used.
+  (function () {
+    var body = document.body;
+    var storageKey = body.getAttribute("data-key");
+    var blocks = [].slice.call(document.querySelectorAll(".comment"));
+
+    // Show only deviations
+    var box = document.getElementById("only-deviations");
+    function apply() { body.classList.toggle("only-deviations", box.checked); route(); }
+    box.addEventListener("change", apply);
+
+    // Navigation: one panel at a time, chosen by the url hash  #panel/sample/file  (all parts but the panel are optional)
+    var panels = [].slice.call(document.querySelectorAll("[data-panel]"));
+    var articles = [].slice.call(document.querySelectorAll("article"));
+    var navLinks = [].slice.call(document.querySelectorAll("#sidebar [data-nav]"));
+    var knownSelect = document.getElementById("known-sample");
+    var knownRows = [].slice.call(document.querySelectorAll("[data-panel=known] tr[data-sample]"));
+    var printing = false;
+    function enc(x) { return encodeURIComponent(x || ""); }
+    function route() {
+      if (printing) { return; }
+      var raw = location.hash.replace(/^#/, "");
+      var parts = raw.split("/").map(function (p) { try { return decodeURIComponent(p); } catch (e) { return p; } });
+      var panel = parts[0] || "overview";
+      if (!panels.some(function (p) { return p.getAttribute("data-panel") === panel; })) { panel = "overview"; raw = ""; }
+      var sample = parts[1] || "", file = parts[2] || "";
+      body.classList.add("tabs");
+      panels.forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== panel; });
+      var shown = 0;
+      articles.forEach(function (a) {
+        var match = (!sample || a.getAttribute("data-sample") === sample) && (!file || a.getAttribute("data-file") === file);
+        a.hidden = !match;
+        if (match && !(box.checked && a.classList.contains("clean"))) { shown++; }
+      });
+      var empty = document.getElementById("details-empty");
+      if (empty) { empty.hidden = shown > 0; }
+      var title = document.getElementById("details-title");
+      if (title) { title.textContent = [sample, file].filter(Boolean).join(" / "); }
+      if (knownSelect) {
+        knownSelect.value = panel === "known" ? sample : "";
+        knownRows.forEach(function (r) { r.hidden = !!(panel === "known" && sample && r.getAttribute("data-sample") !== sample); });
+      }
+      navLinks.forEach(function (a) {
+        var active = a.getAttribute("data-nav") === raw || (raw === "" && a.getAttribute("data-nav") === "overview");
+        a.classList.toggle("active", active);
+        if (active) { for (var d = a.parentElement; d; d = d.parentElement) { if (d.tagName === "DETAILS") { d.open = true; } } }
+      });
+      [].forEach.call(document.querySelectorAll("#sidebar summary[data-sample]"), function (s) {
+        s.classList.toggle("active", panel === "details" && s.getAttribute("data-sample") === sample && !file);
+      });
+      blocks.forEach(function (b) { grow(b.querySelector("textarea")); });
+    }
+    window.addEventListener("hashchange", function () { route(); window.scrollTo(0, 0); });
+    [].forEach.call(document.querySelectorAll("#sidebar summary[data-sample]"), function (s) {
+      s.addEventListener("click", function () { location.hash = "#details/" + enc(s.getAttribute("data-sample")) + "/"; });
+    });
+    if (knownSelect) { knownSelect.addEventListener("change", function () { location.hash = "#known/" + enc(knownSelect.value); }); }
+
+    // Reviewer comments: id -> {decision, text}
+    function grow(area) { area.style.height = "auto"; area.style.height = Math.max(area.scrollHeight, 48) + "px"; }
+    function sync(block) {
+      var decision = block.querySelector("select").value;
+      var text = block.querySelector("textarea").value;
+      var label = decision ? "Decision: " + decision + (text ? ". " : "") : "";
+      block.querySelector(".comment-print").textContent = label + text;
+      block.classList.toggle("filled", !!(decision || text));
+      block.setAttribute("data-decision", decision);
+    }
+    function collect() {
+      var data = {};
+      blocks.forEach(function (b) {
+        var decision = b.querySelector("select").value, text = b.querySelector("textarea").value;
+        if (decision || text) { data[b.getAttribute("data-id")] = {decision: decision, text: text}; }
+      });
+      return data;
+    }
+    function fill(data) {
+      blocks.forEach(function (b) {
+        var entry = data[b.getAttribute("data-id")];
+        if (entry) {
+          b.querySelector("select").value = entry.decision || "";
+          b.querySelector("textarea").value = entry.text || "";
+        }
+        sync(b);
+        grow(b.querySelector("textarea"));
+      });
+    }
+    function store() { try { localStorage.setItem(storageKey, JSON.stringify(collect())); } catch (e) {} }
+
+    // A saved copy carries its comments in the page itself and is not overwritten by browser storage.
+    var saved = body.hasAttribute("data-saved");
+    if (saved) { fill({}); blocks.forEach(function (b) { sync(b); }); }
+    else {
+      var stored = null;
+      try { stored = JSON.parse(localStorage.getItem(storageKey) || "null"); } catch (e) {}
+      fill(stored || {});
+    }
+    blocks.forEach(function (b) {
+      b.addEventListener("input", function () { sync(b); grow(b.querySelector("textarea")); if (!saved) { store(); } });
+      b.addEventListener("change", function () { sync(b); if (!saved) { store(); } });
+    });
+
+    function download(name, type, content) {
+      var url = URL.createObjectURL(new Blob([content], {type: type}));
+      var a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    var stem = "verification_report";
+    document.getElementById("export-json").addEventListener("click", function () {
+      download(stem + "_comments.json", "application/json", JSON.stringify({key: storageKey, comments: collect()}, null, 2));
+    });
+    var file = document.getElementById("import-file");
+    document.getElementById("import-json").addEventListener("click", function () { file.click(); });
+    file.addEventListener("change", function () {
+      if (!file.files.length) { return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        try { var parsed = JSON.parse(reader.result); fill(parsed.comments || parsed); if (!saved) { store(); } }
+        catch (e) { alert("Could not read the comments file: " + e.message); }
+      };
+      reader.readAsText(file.files[0]);
+      file.value = "";
+    });
+    document.getElementById("save-html").addEventListener("click", function () {
+      // Write the current values into the markup, so the saved file shows them without JavaScript or browser storage.
+      blocks.forEach(function (b) {
+        var area = b.querySelector("textarea"), select = b.querySelector("select");
+        area.textContent = area.value;
+        [].forEach.call(select.options, function (o) { if (o.value === select.value) { o.setAttribute("selected", ""); } else { o.removeAttribute("selected"); } });
+        sync(b);
+      });
+      body.setAttribute("data-saved", "1");
+      var html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      if (!saved) { body.removeAttribute("data-saved"); }
+      download(stem + "_reviewed.html", "text/html", html);
+    });
+    apply();
+    document.getElementById("print-report").addEventListener("click", function () { window.print(); });
+
+    // Print with all sections expanded
+    var closed = [];
+    window.addEventListener("beforeprint", function () {
+      blocks.forEach(sync);
+      closed = [].filter.call(document.querySelectorAll("details:not([open])"), function (d) { return !d.classList.contains("settings"); });
+      closed.forEach(function (d) { d.open = true; });
+      printing = true;
+      panels.forEach(function (p) { p.hidden = false; });
+      articles.forEach(function (a) { a.hidden = false; });
+      knownRows.forEach(function (r) { r.hidden = false; });
+      body.classList.remove("only-deviations", "tabs");
+    });
+    window.addEventListener("afterprint", function () {
+      printing = false;
+      closed.forEach(function (d) { d.open = false; });
+      apply();
+    });
+  })();
+</script>
 </body>
 </html>
