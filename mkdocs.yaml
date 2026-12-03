@@ -2,6 +2,7 @@ site_name: verification
 nav:
   - Introduction: intro.md
   - Softwares: softwares.md
+  - verification.yaml: verification_yaml.md
 
 theme: readthedocs
 extra_css: [extra.css]

@@ -4,8 +4,10 @@ type: object
 properties:
   samples:
     type: string
+    description: path to samples.tsv
   units:
     type: string
+    description: path to units.tsv
   output:
     type: string
     description: output yaml/json file defining expected output from pipeline
@@ -15,11 +17,138 @@ properties:
   default_container:
     type: string
     description: name or path to a default docker/singularity container
-
+  verification:
+    type: object
+    description: what to verify and where the two result sets are
+    properties:
+      spec:
+        type: string
+        description: path to verification.yaml, which lists the files to compare (see verification.schema.yaml)
+      reference_directory:
+        type: string
+        description: directory with the results of the previous (reference) pipeline version, never modified
+      candidate_directory:
+        type: string
+        description: directory with the results of the new (candidate) version, empty for the working directory
+      known_variants:
+        type: string
+        description: path to a yaml file with known (true positive) variants (see known_variants.schema.yaml)
+      pipeline:
+        type: string
+        description: pipeline name shown in the report
+      reference_version:
+        type: string
+        description: version of the reference results shown in the report
+      candidate_version:
+        type: string
+        description: version of the candidate results shown in the report
+    required:
+      - spec
+      - reference_directory
+  check_known_variants:
+    type: object
+    description: parameters for check_known_variants
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+  compare_bam:
+    type: object
+    description: parameters for compare_bam
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+      max_differences:
+        type: integer
+        description: maximum number of differences listed per file (default 100); the total is always counted
+  compare_run_file:
+    type: object
+    description: parameters for compare_run_file
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+      max_differences:
+        type: integer
+        description: maximum number of differences listed per file (default 100); the total is always counted
+  compare_table:
+    type: object
+    description: parameters for compare_table
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+      max_differences:
+        type: integer
+        description: maximum number of differences listed per file (default 100); the total is always counted
+  compare_text:
+    type: object
+    description: parameters for compare_text
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+      max_differences:
+        type: integer
+        description: maximum number of differences listed per file (default 100); the total is always counted
+  compare_vcf:
+    type: object
+    description: parameters for compare_vcf
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+      max_differences:
+        type: integer
+        description: maximum number of differences listed per file (default 100); the total is always counted
+  verification_html_report:
+    type: object
+    description: parameters for verification_html_report
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
+      signatures:
+        type: array
+        items:
+          type: string
+        description: one sign-off row (name, date, signature) is added to the report per entry (default Reviewed by, Approved by)
+  verification_summary:
+    type: object
+    description: parameters for verification_summary
+    properties:
+      benchmark_repeats:
+        type: integer
+        description: set number of times benchmark should be repeated
+      container:
+        type: string
+        description: name or path to docker/singularity container
 required:
   - samples
   - units
   - output
   - resources
   - default_container
-
+  - verification

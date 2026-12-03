@@ -4,8 +4,12 @@ __email__ = "khurram.maqbool@scilifelab.uu.se"
 __license__ = "GPL-3"
 
 import itertools
+import json
 import numpy as np
+import os
 import pathlib
+import re
+import sys
 import pandas as pd
 import yaml
 from datetime import datetime
@@ -115,10 +119,100 @@ with open(config["output"]) as output:
 validate(output_spec, schema="../schemas/output_files.schema.yaml")
 
 
+### Read and validate the verification spec and the known variants
+#
+# This file only decides which files are compared by which rule; the comparisons are done by the scripts with
+# hydra_genetics.utils.verification. It does not import that library, so that lint and dry-run work without it.
+
+
+class VerificationSpecLoader(yaml.SafeLoader):
+    """Accept a bare '=' (as in 'chrom: =') as the string '=', yaml.safe_load can not construct it."""
+
+
+VerificationSpecLoader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: loader.construct_scalar(node))
+
+VERIFICATION_TYPES = {"vcf": "vcf", "bam": "bam", "cram": "bam", "table": "table", "json": "table", "html": "table", "text": "text"}
+VERIFICATION_EXTENSIONS = [
+    (".vcf", "vcf"),
+    (".vcf.gz", "vcf"),
+    (".bam", "bam"),
+    (".cram", "cram"),
+    (".tsv", "table"),
+    (".csv", "table"),
+    (".json", "json"),
+    (".html", "html"),
+    (".htm", "html"),
+]
+
+
+def load_verification_yaml(path):
+    with open(path) as fh:
+        return yaml.load(fh, Loader=VerificationSpecLoader)
+
+
+def verification_slug(name):
+    """Name of a files entry as used in file names and rule wildcards, e.g. 'hard filtered vcf' -> hard_filtered_vcf"""
+    return "_".join(re.split(r"\W{1,}", name.strip().lower())).strip("_")
+
+
+def verification_file_type(entry):
+    file_type = entry.get("type")
+    if file_type is None:
+        for ending, extension_type in VERIFICATION_EXTENSIONS:
+            if entry["path"].lower().endswith(ending):
+                file_type = extension_type
+    if file_type not in VERIFICATION_TYPES:
+        sys.exit(
+            "verification: can not tell the file type of '{}' ({}), set type to one of {}".format(
+                entry["name"], entry["path"], ", ".join(sorted(VERIFICATION_TYPES))
+            )
+        )
+    return file_type
+
+
+def verification_join(directory, path):
+    """Join a results directory and a relative path without './' prefixes (rule inputs are matched as strings)."""
+    if directory in (None, "", "."):
+        return os.path.normpath(path)
+    return os.path.normpath(os.path.join(directory, path))
+
+
+verification_config = config.get("verification", {})
+verification_spec = {"files": []}
+if verification_config.get("spec"):
+    verification_spec = load_verification_yaml(verification_config["spec"])
+    validate(verification_spec, schema="../schemas/verification.schema.yaml", set_default=False)
+
+verification_files = {}
+for verification_entry in verification_spec.get("files", []):
+    verification_entry = dict(verification_entry)
+    verification_entry["slug"] = verification_slug(verification_entry["name"])
+    if not verification_entry["slug"]:
+        sys.exit("verification: files entry '{}' needs a name with letters or digits".format(verification_entry["name"]))
+    if verification_entry["slug"] in verification_files:
+        sys.exit("verification: two files entries are both named '{}'".format(verification_entry["slug"]))
+    verification_entry["file_type"] = verification_file_type(verification_entry)
+    verification_entry["comparator"] = VERIFICATION_TYPES[verification_entry["file_type"]]
+    verification_entry["run_level"] = "{sample}" not in verification_entry["path"]
+    verification_files[verification_entry["slug"]] = verification_entry
+
+verification_known_variants = []
+if verification_config.get("known_variants"):
+    verification_known_variants = load_verification_yaml(verification_config["known_variants"]) or []
+    if isinstance(verification_known_variants, dict):
+        verification_known_variants = verification_known_variants.get("known_variants", [])
+    validate({"known_variants": verification_known_variants}, schema="../schemas/known_variants.schema.yaml", set_default=False)
+    verification_names = {entry["name"]: entry for entry in verification_files.values()}
+    for expectation in verification_known_variants:
+        if expectation["file"] not in verification_names:
+            sys.exit("verification: known variant refers to unknown files entry '{}'".format(expectation["file"]))
+
+
 ### Set wildcard constraints
 wildcard_constraints:
-    sample="|".join(samples.index),
+    sample="|".join(map(re.escape, samples.index)),
     type="N|T|R",
+    verification_file="|".join(map(re.escape, verification_files)) or "no_verification_files",
 
 
 def compile_output_file_list(wildcards):
@@ -187,4 +281,114 @@ def generate_copy_rules(output_spec):
     exec(compile("\n".join(rulestrings), "copy_result_files", "exec"), workflow.globals)
 
 
-generate_copy_rules(output_spec)
+# Only generate copy rules when the module is run on its own, not when it is imported by a pipeline
+if len(workflow.modules) == 0:
+    generate_copy_rules(output_spec)
+
+
+### Input functions and targets of the verification rules
+
+
+def get_verification_entry(wildcards):
+    return verification_files[wildcards.verification_file]
+
+
+def verification_relative_path(entry, wildcards):
+    if entry["run_level"]:
+        return entry["path"]
+    return entry["path"].format(sample=wildcards.sample, type=wildcards.type)
+
+
+def get_verification_candidate(wildcards):
+    entry = get_verification_entry(wildcards)
+    return verification_join(verification_config.get("candidate_directory", ""), verification_relative_path(entry, wildcards))
+
+
+def get_verification_reference(wildcards):
+    """Absolute path of the reference file; passed as a param so that no rule can produce or remove it."""
+    entry = get_verification_entry(wildcards)
+    directory = verification_config.get("reference_directory", "")
+    return os.path.abspath(verification_join(directory, verification_relative_path(entry, wildcards)))
+
+
+def get_verification_settings(wildcards):
+    entry = get_verification_entry(wildcards)
+    return {k: v for k, v in entry.items() if k not in ("slug", "run_level", "file_type", "comparator")}
+
+
+def verification_units(entry):
+    """(sample, type) pairs a files entry applies to, honouring 'types' and 'sample_filter'."""
+    pairs = []
+    for sample in get_samples(samples):
+        sample_filter = entry.get("sample_filter", {})
+        for column, values in sample_filter.items():
+            if column not in samples.columns:
+                sys.exit("verification: sample_filter column '{}' is not in samples.tsv".format(column))
+        values_ok = all(
+            str(samples.loc[sample, column]) in [str(v) for v in values]
+            or (pd.isna(samples.loc[sample, column]) and "" in values)
+            for column, values in sample_filter.items()
+        )
+        if not values_ok:
+            continue
+        for unit_type in sorted(get_unit_types(units, sample)):
+            if unit_type in entry.get("types", [unit_type]):
+                pairs.append((sample, unit_type))
+    return pairs
+
+
+def get_verification_results(wildcards):
+    """Result JSON files of every comparison and known variant check."""
+    results = []
+    for slug, entry in verification_files.items():
+        if entry["run_level"]:
+            results.append("verification/compare_run_file/{}.json".format(slug))
+        else:
+            results.extend(
+                "verification/compare_{}/{}_{}.{}.json".format(entry["comparator"], sample, unit_type, slug)
+                for sample, unit_type in verification_units(entry)
+            )
+    for sample, unit_type in sorted(set((str(e["sample"]), str(e["type"])) for e in verification_known_variants)):
+        results.append("verification/check_known_variants/{}_{}.known_variants.json".format(sample, unit_type))
+    return results
+
+
+def get_known_variants(wildcards):
+    return [
+        e for e in verification_known_variants if str(e["sample"]) == wildcards.sample and str(e["type"]) == wildcards.type
+    ]
+
+
+def get_known_variant_files(wildcards):
+    """Files entries used by the known variant checks of one sample: name -> {path, comparator, settings}."""
+    names = {entry["name"]: entry for entry in verification_files.values()}
+    files = {}
+    for expectation in get_known_variants(wildcards):
+        entry = names[expectation["file"]]
+        path = entry["path"] if entry["run_level"] else entry["path"].format(sample=wildcards.sample, type=wildcards.type)
+        files[entry["name"]] = {
+            "path": verification_join(verification_config.get("candidate_directory", ""), path),
+            "comparator": entry["comparator"],
+            "settings": {k: v for k, v in entry.items() if k not in ("slug", "run_level", "file_type", "comparator")},
+        }
+    return files
+
+
+def get_known_variant_inputs(wildcards):
+    return sorted(set(f["path"] for f in get_known_variant_files(wildcards).values()))
+
+
+def get_verification_metadata(wildcards):
+    return {
+        "pipeline": verification_config.get("pipeline", ""),
+        "reference_version": verification_config.get("reference_version", ""),
+        "candidate_version": verification_config.get("candidate_version", ""),
+        "reference_directory": os.path.abspath(verification_config.get("reference_directory", "") or "."),
+        "candidate_directory": os.path.abspath(verification_config.get("candidate_directory", "") or "."),
+        "spec": verification_config.get("spec", ""),
+        "known_variants": verification_config.get("known_variants", ""),
+        "results": verification_spec.get("results", ""),
+        "resources": verification_spec.get("resources", ""),
+        "samples": ["{}_{}".format(s, t) for s in get_samples(samples) for t in sorted(get_unit_types(units, s))],
+        "verification_module": pipeline_version,
+    }

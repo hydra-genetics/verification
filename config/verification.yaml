@@ -1,0 +1,153 @@
+# Example verification spec for the GMS-Solid FFPE pipeline (genomic-medicine-sweden/GMS_Solid).
+# Paths and column names are taken from GMS_Solid (develop, November 2026) and the hydra-genetics modules;
+# lines marked ASSUMED could not be verified. All tolerances are examples that the lab has to decide on.
+results: config/output_verification.yaml
+resources: config/resources_verification.yaml
+
+files:
+  # BAM
+  - name: bam dna
+    path: bam_dna/{sample}_{type}.bam
+    types: [T, N]
+    header: false # do not compare header (@PG/@CO lines are never compared)
+  - name: bam rna
+    path: bam_rna/{sample}_{type}.star_fusion.bam
+    types: [R]
+    sort: true # STAR output order is not deterministic
+
+  # SNV / INDEL
+  - name: hard filtered vcf
+    path: results/dna/{sample}_{type}/additional_files/vcf/{sample}_{type}.annotated.exon_only.filter.hard_filter.vcf
+    types: [T]
+    header: false
+    filter: "FORMAT:AF:0 < 0.011" # hydra filter expression, AF is Number=A so it needs an index
+    columns:
+      - chrom: "="
+      - pos: "="
+      - ref: "="
+      - alt: "="
+      - FORMAT:
+          - AF: 0.01 # +/- 0.01 in AF is tolerated
+          - DP: "10%"
+      - INFO:
+          - CALLERS: unordered
+      - VEP:
+          - SYMBOL: "="
+          - HGVSp: "="
+
+  # CNV
+  - name: cnv report all
+    path: results/dna/{sample}_{type}/additional_files/cnv/{sample}_{type}.pathology_purecn.amp_all_del_all.cnv_report.tsv
+    types: [T]
+    key: ["gene(s)", caller]
+    columns: [{chrom: "="}, {region: "="}, {copy_number: 0.2}, {freq_in_db: 0.05}]
+  - name: cnv report validated
+    path: results/dna/{sample}_{type}/cnv/{sample}_{type}.pathology_purecn.amp_all_del_validated.cnv_report.tsv
+    types: [T]
+    key: ["gene(s)", caller]
+    columns: [{chrom: "="}, {region: "="}, {copy_number: 0.2}, {freq_in_db: 0.05}]
+  - name: small cnv deletions
+    path: results/dna/{sample}_{type}/additional_files/cnv/{sample}_{type}.deletions.tsv
+    types: [T]
+    key: ["Gene(s)", Chromosome]
+    columns: [{Deletion_start: "="}, {Deletion_end: "="}, {Log2_ratio_diff: 0.05}, {Median_L2R_deletion: 0.05}]
+  - name: small cnv amplifications
+    path: results/dna/{sample}_{type}/additional_files/cnv/{sample}_{type}.amplifications.tsv
+    types: [T]
+    key: ["Gene(s)", Chromosome]
+    columns: [{Amplification_start: "="}, {Amplification_end: "="}, {Log2_ratio_diff: 0.05}, {Median_L2R_amplification: 0.05}]
+  - name: cnv segments
+    # the CNV data (segments of every caller) embedded as base64 encoded gzip JSON in the CNV HTML report
+    path: results/dna/{sample}_{type}/cnv/{sample}_{type}.pathology_purecn.cnv.html
+    type: html
+    types: [T]
+    embedded_json: {pattern: "const compressedData = '(.*?)';"}
+    records: "[*].callers[*].segments"
+    key: [root.chromosome, callers.name, start, end]
+    columns: [{log2: 0.05}]
+  - name: purecn purity
+    path: results/dna/{sample}_{type}/cnv/{sample}_{type}.purecn_purity_ploidity.csv
+    types: [T]
+    sep: ","
+    columns: [{Purity: 0.02}, {Ploidy: 0.1}]
+  - name: ichorcna purity
+    path: results/dna/{sample}_{type}/additional_files/cnv/{sample}_{type}.ichorcna_purity.txt
+    type: table
+    types: [T]
+    columns: [{"Tumor Fraction": 0.02}, {Ploidy: 0.1}]
+
+  # Biomarkers
+  - name: msi filtered
+    path: results/dna/{sample}_{type}/biomarker/{sample}_{type}.msisensor_pro.filtered.score.tsv
+    types: [T]
+    columns: [{"%": 0.5}] # ASSUMED column name (msisensor-pro output)
+  - name: tmb
+    path: results/dna/{sample}_{type}/biomarker/{sample}_{type}.TMB.txt
+    type: table
+    types: [T]
+    header: false
+    rows: 2 # 'TMB:' and 'Number of variants:', the variant lines follow
+    key: [0]
+    columns: [{1: 0.5}]
+  - name: hrd scarhrd
+    path: results/dna/{sample}_{type}/biomarker/{sample}_{type}.pathology_purecn.scarhrd_cnvkit_score.txt
+    type: table
+    types: [T]
+    columns: [{HRD-score: 3}, {HRD: 2}, {Telomeric_AI: 2}, {LST: 2}]
+  - name: hrd predicted gis
+    path: results/dna/{sample}_{type}/biomarker/{sample}_{type}.pathology_purecn.predicted_gis.txt
+    type: table
+    types: [T]
+    sep: "," # comma separated despite .txt
+    key: [method]
+    columns: [{purity: 0.02}, {ploidy: 0.1}, {GIS_ploidy_2: 3}, {GIS_DNA_fraction: 3}, {manual_review: "="}]
+
+  # Fusions
+  - name: dna fusions fuseq wes
+    path: results/dna/{sample}_{type}/fusion/{sample}_{type}.fuseq_wes.report.csv
+    types: [T]
+    sep: "\t" # tab separated despite .csv
+    sample_filter: {analyskod: ["", GMS560]} # only produced for these analysis codes
+    key: [fusion, break_point1, break_point2]
+    columns: [{exon1: "="}, {exon2: "="}, {total_support: 5}]
+  - name: dna fusions juli
+    path: results/dna/{sample}_{type}/fusion/{sample}_{type}.juli.filtered.fusions.txt
+    type: table
+    types: [T]
+    sample_filter: {analyskod: ["", GMS560]}
+    key: [ChrA, BreakA, ChrB, BreakB]
+    columns: [{GeneA: "="}, {GeneB: "="}, {SplitA: 3}, {SplitB: 3}, {DisA: 3}, {DisB: 3}]
+  - name: rna fusion report
+    path: results/rna/{sample}_{type}/fusion/{sample}_{type}.fusion_report.tsv
+    types: [R]
+    key: [gene1, gene2, breakpoint1, breakpoint2]
+    columns: [{callers: unordered}, {All_total_supporting_reads: "10%"}]
+  - name: rna exon skipping
+    path: results/rna/{sample}_{type}/fusion/{sample}_{type}.exon_skipping.tsv
+    types: [R]
+    key: [Gene, start_exon, end_exon]
+    columns: [{supporting_reads: "10%"}, {fraction_skipped_reads: 0.02}]
+
+  # QC
+  - name: coverage and mutations
+    path: results/dna/{sample}_{type}/coverage_and_mutations/{sample}_{type}.coverage_and_mutations.tsv
+    types: [T]
+    key: [chr, start, stop, ref, alt, Accession_number, AA_change]
+    columns: [{Min_read_depth200: "="}, {DP: "10%"}, {AF: 0.01}, {report: "="}]
+  - name: hs metrics
+    path: results/dna/{sample}_{type}/additional_files/qc/{sample}_{type}.HsMetrics.txt
+    type: table
+    types: [T]
+    skip_until: "^## METRICS CLASS" # skip command line and date
+    stop_at: "^## HISTOGRAM"
+    columns: [{MEAN_TARGET_COVERAGE: "2%"}, {PCT_TARGET_BASES_100X: 0.01}]
+
+  # Sample mix-up (somalier), one file per run
+  - name: somalier dna dna
+    path: results/sample_mixup_check_somalier_DNA_DNA.tsv
+    key: [Sample]
+    columns: [{Best_Match: "="}, {Match: "="}, {Relatedness: 0.05}]
+  - name: somalier rna dna
+    path: results/sample_mixup_check_somalier_RNA_DNA.tsv
+    key: [Sample]
+    columns: [{Best_Match: "="}, {Match: "="}, {Relatedness: 0.05}]

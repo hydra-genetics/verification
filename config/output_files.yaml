@@ -1,5 +1,11 @@
 ---
- files: 
-   - name: "_copy_samples_tsv"
-     output: "result/samples.tsv"
-     input: "samples.tsv"
+files:
+  - name: "Verification report"
+    input: "verification/verification_html_report/verification_report.html"
+    output: "results/verification/verification_report.html"
+  - name: "Verification summary json"
+    input: "verification/verification_summary/verification_summary.json"
+    output: "results/verification/verification_summary.json"
+  - name: "Verification summary tsv"
+    input: "verification/verification_summary/verification_summary.tsv"
+    output: "results/verification/verification_summary.tsv"

@@ -6,6 +6,9 @@ __license__ = "GPL-3"
 
 # Include pipeline specific rules
 include: "rules/common.smk"
+include: "rules/verification_report.smk"
+include: "rules/check_known_variants.smk"
+include: "rules/compare.smk"
 
 
 # 'All' rule, must be specified before any other modules are

@@ -1,0 +1,56 @@
+$schema: "http://json-schema.org/draft-07/schema#"
+description: known (true positive) variants that must be found in the candidate results
+type: object
+properties:
+  known_variants:
+    type: array
+    items:
+      type: object
+      properties:
+        sample:
+          type: string
+          description: sample id as in samples.tsv
+        type:
+          type: string
+          pattern: "^(N|T|R)$"
+          description: unit type
+        variant_type:
+          type: string
+          description: e.g. SNV, INDEL, CNV, MSI, TMB, Fusion
+        description:
+          type: string
+          description: free text shown in the report
+        file:
+          type: string
+          description: name of the verification.yaml files entry to look in
+        variant:
+          type: object
+          description: VCF files, the variant to locate
+          properties:
+            chrom:
+              type: string
+            pos:
+              type: integer
+            ref:
+              type: string
+            alt:
+              type: string
+          required:
+            - chrom
+            - pos
+        expression:
+          type: string
+          description: VCF files, hydra filter expression that must be true for the variant, e.g. 'FORMAT:AF:0 > 0.05'
+        match:
+          type: object
+          description: tables, column -> value or {regex} identifying the row
+        expect:
+          type: object
+          description: tables, column -> {min, max, equals, regex} the row must satisfy
+      required:
+        - sample
+        - type
+        - variant_type
+        - file
+required:
+  - known_variants

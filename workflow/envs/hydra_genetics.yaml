@@ -1,0 +1,12 @@
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  # versions as in the hydragenetics/common 4.1.1 container
+  - python=3.9
+  - pysam=0.23.0
+  - pip
+  - pip:
+      # TODO: pin the first hydra-genetics release that includes hydra_genetics.utils.verification
+      - git+https://github.com/hydra-genetics/hydra-genetics.git@develop

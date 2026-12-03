@@ -1,0 +1,17 @@
+# Integration test known variants; the comments give the expected status
+known_variants:
+  - {sample: HD832.HES45, type: T, variant_type: SNV, description: KRAS (found), file: snv vcf,
+     variant: {chrom: chr1, pos: 100, ref: A, alt: T}, expression: "FORMAT:AF:0 > 0.05"}
+  - {sample: HD832.HES45, type: T, variant_type: SNV, description: TP53 AF too low (failed_expectation), file: snv vcf,
+     variant: {chrom: chr1, pos: 200, ref: C, alt: G}, expression: "FORMAT:AF:0 > 0.9"}
+  - {sample: HD832.HES45, type: T, variant_type: INDEL, description: absent deletion (not_found), file: snv vcf,
+     variant: {chrom: chr1, pos: 500, ref: AT, alt: A}}
+  - {sample: HD832.HES45, type: T, variant_type: CNV, description: ERBB2 amplification (found), file: cnv report,
+     match: {"gene(s)": {regex: "\\bERBB2\\b"}}, expect: {copy_number: {min: 6}}}
+  - {sample: HD832.HES45, type: T, variant_type: TMB, description: TMB (found), file: tmb,
+     match: {0: "TMB:"}, expect: {1: {min: 10, max: 20}}}
+  - {sample: HD832.HES45, type: T, variant_type: MSI, description: MSI high (found), file: msi, expect: {"%": {min: 20}}}
+  - {sample: HD832.HES45, type: R, variant_type: Fusion, description: EML4-ALK (found), file: rna fusion report,
+     match: {gene1: EML4, gene2: ALK}, expect: {All_total_supporting_reads: {min: 10}}}
+  - {sample: S2, type: T, variant_type: MSI, description: MSI high expected (failed_expectation), file: msi,
+     expect: {"%": {min: 20}}}

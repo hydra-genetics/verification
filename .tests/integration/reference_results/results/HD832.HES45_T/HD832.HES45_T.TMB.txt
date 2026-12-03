@@ -1,0 +1,3 @@
+TMB:	12.1
+Number of variants:	12
+chr1	100	.	A	T

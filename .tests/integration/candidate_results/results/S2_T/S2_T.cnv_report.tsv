@@ -1,0 +1,3 @@
+gene(s)	chrom	region	caller	copy_number
+ERBB2	chr17	39687914-39730426	cnvkit	8.30
+CDKN2A	chr9	21967752-21995301	gatk	0.90
