@@ -16,6 +16,7 @@ on:
     branches:
       - develop
       - main
+      - python-version # for testing in current branch, to be reomved
     paths:
       - "workflow/**"
       - ".tests/**"
