@@ -126,7 +126,7 @@ jobs:
       - name: Snakemake dry run
         working-directory: .tests/integration
         run: |
-          snakemake -n -s ../../workflow/Snakefile --configfiles config.yaml
+          snakemake -n -s ../../workflow/Snakefile --configfiles ../../config/config.yaml config/config.yaml
 
   integration:
     name: Integration test
