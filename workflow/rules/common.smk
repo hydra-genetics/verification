@@ -62,6 +62,7 @@ if use_container(workflow):
     version_files.append(touch_software_version_file(config, date_string="", directory="results/versions/software"))
 add_version_files_to_multiqc(config, version_files)
 
+
 onstart:
     # onstart only runs once per run, in the main process. The version files are written both to the
     # directory MultiQC reads and to a timestamped archive, results/versions/software_<date_string>, of this run.
@@ -86,6 +87,7 @@ onstart:
     # output_directory, default = None, i.e no folder
     # date_string, a string that will be added to the folder name to make it unique (preferably a timestamp)
     export_config_as_file(update_config, date_string=date_string, directory="results/versions")
+
 
 ### Read and validate resources file
 
@@ -131,7 +133,15 @@ class VerificationSpecLoader(yaml.SafeLoader):
 
 VerificationSpecLoader.add_constructor("tag:yaml.org,2002:value", lambda loader, node: loader.construct_scalar(node))
 
-VERIFICATION_TYPES = {"vcf": "vcf", "bam": "bam", "cram": "bam", "table": "table", "json": "table", "html": "table", "text": "text"}
+VERIFICATION_TYPES = {
+    "vcf": "vcf",
+    "bam": "bam",
+    "cram": "bam",
+    "table": "table",
+    "json": "table",
+    "html": "table",
+    "text": "text",
+}
 VERIFICATION_EXTENSIONS = [
     (".vcf", "vcf"),
     (".vcf.gz", "vcf"),
@@ -354,9 +364,7 @@ def get_verification_results(wildcards):
 
 
 def get_known_variants(wildcards):
-    return [
-        e for e in verification_known_variants if str(e["sample"]) == wildcards.sample and str(e["type"]) == wildcards.type
-    ]
+    return [e for e in verification_known_variants if str(e["sample"]) == wildcards.sample and str(e["type"]) == wildcards.type]
 
 
 def get_known_variant_files(wildcards):
